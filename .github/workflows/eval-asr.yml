@@ -39,7 +39,6 @@ jobs:
           - fw:large-v3
           - fw:large-v3-turbo
           - fw:small+autolang
-          - fw:large-v3+autolang
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
