@@ -1,0 +1,79 @@
+name: Notes benchmark (action-item extraction)
+
+# Runs open-weight LLMs fully offline on the CPU runner via llama.cpp
+# (OpenAI-compatible server, JSON-constrained decoding). Gemini is added
+# automatically when a GEMINI_API_KEY repository secret exists.
+on:
+  workflow_dispatch:
+  push:
+    branches: [run-eval-notes]
+
+jobs:
+  local-llm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: gemma-3-4b (local)
+            hf: ggml-org/gemma-3-4b-it-GGUF:Q4_K_M
+          - label: qwen2.5-7b (local)
+            hf: bartowski/Qwen2.5-7B-Instruct-GGUF:Q4_K_M
+          - label: gemma-3-12b (local)
+            hf: ggml-org/gemma-3-12b-it-GGUF:Q4_K_M
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LLM_TIMEOUT: "1800"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e .
+      - name: Install llama.cpp (prebuilt CPU release)
+        run: |
+          gh release download -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D /tmp/llama
+          cd /tmp/llama && unzip -q *.zip
+          echo "LLAMA_SERVER=$(find /tmp/llama -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
+      - name: Start server
+        run: |
+          chmod +x "$LLAMA_SERVER"
+          export LD_LIBRARY_PATH="$(dirname "$LLAMA_SERVER"):$LD_LIBRARY_PATH"
+          nohup "$LLAMA_SERVER" -hf "${{ matrix.hf }}" -c 8192 --temp 0 --port 8080 > server.log 2>&1 &
+          for i in $(seq 1 180); do
+            curl -sf http://127.0.0.1:8080/health && break
+            sleep 5
+          done
+          tail -5 server.log
+      - run: >
+          python scripts/eval_notes.py --provider openai --base-url http://127.0.0.1:8080/v1
+          --model local --label "${{ matrix.label }}"
+      - id: name
+        if: always()
+        run: echo "slug=$(echo '${{ matrix.label }}' | tr -c 'A-Za-z0-9.-' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notes-${{ steps.name.outputs.slug }}
+          path: results/notes/*.json
+
+  gemini:
+    runs-on: ubuntu-latest
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: env.GEMINI_API_KEY != ''
+        uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - if: env.GEMINI_API_KEY != ''
+        run: |
+          pip install -e .
+          python scripts/eval_notes.py --provider gemini --model gemini-2.5-flash --label "gemini-2.5-flash (API)"
+      - if: env.GEMINI_API_KEY == ''
+        run: echo "No GEMINI_API_KEY secret - skipping the hosted-model comparison."
+      - uses: actions/upload-artifact@v4
+        if: env.GEMINI_API_KEY != ''
+        with:
+          name: notes-gemini
+          path: results/notes/*.json
