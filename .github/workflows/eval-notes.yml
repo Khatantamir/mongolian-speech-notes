@@ -1,7 +1,7 @@
 name: Notes benchmark (action-item extraction)
 
-# Runs open-weight LLMs fully offline on the CPU runner via llama.cpp
-# (OpenAI-compatible server, JSON-constrained decoding). Gemini is added
+# Runs open-weight LLMs fully offline on the CPU runner via Ollama
+# (OpenAI-compatible endpoint, JSON-constrained decoding). Gemini is added
 # automatically when a GEMINI_API_KEY repository secret exists.
 on:
   workflow_dispatch:
@@ -17,40 +17,28 @@ jobs:
       matrix:
         include:
           - label: gemma-3-4b (local)
-            hf: ggml-org/gemma-3-4b-it-GGUF:Q4_K_M
+            ollama: gemma3:4b
           - label: qwen2.5-7b (local)
-            hf: bartowski/Qwen2.5-7B-Instruct-GGUF:Q4_K_M
+            ollama: qwen2.5:7b
           - label: gemma-3-12b (local)
-            hf: ggml-org/gemma-3-12b-it-GGUF:Q4_K_M
+            ollama: gemma3:12b
     env:
-      GH_TOKEN: ${{ github.token }}
       LLM_TIMEOUT: "1800"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - run: pip install -e .
-      - name: Install llama.cpp (prebuilt CPU release)
+      - name: Install Ollama and pull the model
         run: |
-          gh release view -R ggml-org/llama.cpp --json tagName,assets --jq '.tagName, (.assets[].name | select(test("ubuntu")))'
-          ASSET=$(gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name | select(test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))' | head -1)
-          echo "asset: $ASSET"
-          gh release download -R ggml-org/llama.cpp --pattern "$ASSET" -D /tmp/llama
-          cd /tmp/llama && (unzip -q "$ASSET" 2>/dev/null || tar xzf "$ASSET")
-          echo "LLAMA_SERVER=$(find /tmp/llama -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
-      - name: Start server
-        run: |
-          chmod +x "$LLAMA_SERVER"
-          export LD_LIBRARY_PATH="$(dirname "$LLAMA_SERVER"):$LD_LIBRARY_PATH"
-          nohup "$LLAMA_SERVER" -hf "${{ matrix.hf }}" -c 8192 --temp 0 --port 8080 > server.log 2>&1 &
-          for i in $(seq 1 180); do
-            curl -sf http://127.0.0.1:8080/health && break
-            sleep 5
-          done
-          tail -5 server.log
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=8192 nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:11434/api/version && break; sleep 2; done
+          ollama pull "${{ matrix.ollama }}"
       - run: >
-          python scripts/eval_notes.py --provider openai --base-url http://127.0.0.1:8080/v1
-          --model local --label "${{ matrix.label }}"
+          python scripts/eval_notes.py --provider openai --base-url http://127.0.0.1:11434/v1
+          --model "${{ matrix.ollama }}" --label "${{ matrix.label }}"
       - id: name
         if: always()
         run: echo "slug=$(echo '${{ matrix.label }}' | tr -c 'A-Za-z0-9.-' '_')" >> "$GITHUB_OUTPUT"
