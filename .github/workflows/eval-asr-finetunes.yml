@@ -26,20 +26,26 @@ jobs:
           - ct2:bayartsogt/whisper-medium-mn-10
           - ct2:bayartsogt/whisper-large-v2-mn-13
           - ct2:Tsedee/whisper-large-v3-turbo-mn-2
-    if: ${{ !inputs.only || inputs.only == matrix.model }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        uses: actions/checkout@v4
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
-      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[hf]"
-      - uses: actions/cache@v4
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[hf]"
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        uses: actions/cache@v4
         with:
           path: data/fleurs_mn
           key: fleurs-mn-test-v1
-      - run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
       - id: name
+        if: ${{ !inputs.only || inputs.only == matrix.model }}
         run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        uses: actions/upload-artifact@v4
         with:
           name: asr-ft-${{ steps.name.outputs.slug }}
           path: results/asr/*.jsonl
