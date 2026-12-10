@@ -198,9 +198,14 @@ def extract_notes(transcript: str, llm: LLM, max_words: int = 1500,
         raw = llm.complete_json(system, user)
         for attempt in range(retries + 1):
             try:
-                parts.append(parse_notes(raw))
+                part = parse_notes(raw)
+                if not (part.summary or part.decisions or part.action_items):
+                    # Schema-valid but empty: JSON-constrained decoding can
+                    # collapse to "{}". Treat it as a failure, not as "no tasks".
+                    raise ValueError("empty notes object")
+                parts.append(part)
                 break
-            except (json.JSONDecodeError, ValidationError) as e:
+            except (json.JSONDecodeError, ValidationError, ValueError) as e:
                 if attempt == retries:
                     raise
                 raw = llm.complete_json(

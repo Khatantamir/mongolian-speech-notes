@@ -93,7 +93,6 @@ API calls.
 | Gemma 3 4B | no | 0.42 | 0.34 | 0.33 | 0.36 | 57% | 97% |
 | Qwen 2.5 7B | yes | 0.55 | 0.55 | 0.30 | 0.47 | 38% | 98% |
 | Qwen 2.5 7B | no | 0.23 | 0.37 | 0.24 | 0.28 | 38% | 100% |
-<!--NOTES-12B-->
 
 \*of matched items. Full per-condition table: [`results/notes_table.md`](results/notes_table.md).
 
@@ -113,6 +112,10 @@ noise):
   quoted text that really is in the (noisy) transcript, so the ⚠️ flag is not
   crying wolf. It exists for the cases where a model invents a task, which is
   covered by unit tests.
+- **"Valid JSON" is not the same as "worked".** Gemma 3 12B under Ollama's JSON
+  mode returned schema-valid but *empty* notes for all 36 calls, which a pure
+  schema check accepts as "no action items". The pipeline now treats an empty
+  object as a failure and retries (unit-tested), and 12B is left out of the table.
 - **Small local models are usable but not yet good enough to trust unattended.**
   About half of the items match. Unattended use needs a larger model, either the
   hosted Gemini this pipeline also supports or a bigger local one, or a human
@@ -165,7 +168,7 @@ requires `pip install -e ".[hf]"`.
 
 ```bash
 pip install -e ".[asr,dev]"
-pytest -q                                              # 23 unit tests, no network
+pytest -q                                              # 24 unit tests, no network
 python scripts/eval_asr.py --model fw:small --limit 200 # downloads FLEURS mn_mn
 python scripts/report_asr.py
 python scripts/eval_notes.py --provider openai --base-url http://localhost:11434/v1 --model gemma3:12b
@@ -175,8 +178,9 @@ python scripts/report_notes.py
 The full benchmark runs on GitHub Actions CPU runners
 ([`eval-asr.yml`](.github/workflows/eval-asr.yml),
 [`eval-asr-finetunes.yml`](.github/workflows/eval-asr-finetunes.yml),
-[`eval-notes.yml`](.github/workflows/eval-notes.yml)). Raw per-utterance outputs
-are pushed to `results/*` branches, so every number can be re-scored.
+[`eval-notes.yml`](.github/workflows/eval-notes.yml)). Every hypothesis is committed in
+[`results/asr/`](results/asr) (one JSONL per model), so any number here can be
+re-scored with `python scripts/report_asr.py`.
 
 ## Repository map
 

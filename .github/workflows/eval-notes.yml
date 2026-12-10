@@ -20,8 +20,6 @@ jobs:
             ollama: gemma3:4b
           - label: qwen2.5-7b (local)
             ollama: qwen2.5:7b
-          - label: gemma-3-12b (local)
-            ollama: gemma3:12b
     env:
       LLM_TIMEOUT: "1800"
     steps:

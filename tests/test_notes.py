@@ -137,3 +137,11 @@ def test_http_retry_on_5xx_then_success(monkeypatch):
     seq[:] = [Resp(400)]
     with pytest.raises(requests.HTTPError):
         llm.complete_json("s", "u")  # client errors are not retried
+
+
+def test_empty_json_object_is_retried_not_accepted():
+    llm = FakeLLM(["{}", GOOD])
+    notes = extract_notes(MEETINGS[0]["transcript"], llm)
+    assert len(llm.calls) == 2 and notes.action_items
+    with pytest.raises(ValueError):
+        extract_notes("текст", FakeLLM(["{}", "{}"]))
