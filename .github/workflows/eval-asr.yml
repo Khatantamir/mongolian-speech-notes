@@ -10,6 +10,9 @@ on:
   push:
     branches: [run-eval]
 
+permissions:
+  contents: write
+
 jobs:
   discover:
     runs-on: ubuntu-latest
@@ -49,6 +52,15 @@ jobs:
       - run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
       - id: name
         run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
+      - name: Publish raw results to a branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BR="results/${{ steps.name.outputs.slug }}"
+          git checkout --orphan "$BR"
+          git rm -rq --cached . && git add -f results/asr/*.jsonl
+          git commit -qm "raw ASR output ${{ matrix.model }}"
+          git push -f origin "$BR"
       - uses: actions/upload-artifact@v4
         with:
           name: asr-${{ steps.name.outputs.slug }}

@@ -31,7 +31,8 @@ def main(argv=None):
     utts = load_split(Path(args.data_dir), args.split, args.limit)
     print(f"{len(utts)} utterances, {sum(u.seconds for u in utts)/60:.1f} min audio",
           flush=True)
-    asr = load_asr(args.model)
+    # FLEURS clips are < 30 s (~40 words); cap runaway repetition loops
+    asr = load_asr(args.model, max_new_tokens=256)
     out = Path(args.out_dir) / f"{slug(args.model)}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
@@ -43,7 +44,7 @@ def main(argv=None):
                 "decode_s": round(t.seconds, 3), "audio_s": round(u.seconds, 3),
             }, ensure_ascii=False) + "\n")
             if i % 25 == 0:
-                print(f"  {i}/{len(utts)}", flush=True)
+                print(f"  {i}/{len(utts)}  last: {t.text[:80]!r}", flush=True)
     print(f"wrote {out}")
     return 0
 

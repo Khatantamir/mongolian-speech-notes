@@ -13,6 +13,9 @@ on:
   push:
     branches: [run-eval-ft]
 
+permissions:
+  contents: write
+
 jobs:
   transcribe:
     runs-on: ubuntu-latest
@@ -44,6 +47,16 @@ jobs:
       - id: name
         if: ${{ !inputs.only || inputs.only == matrix.model }}
         run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
+      - if: ${{ !inputs.only || inputs.only == matrix.model }}
+        name: Publish raw results to a branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BR="results/${{ steps.name.outputs.slug }}"
+          git checkout --orphan "$BR"
+          git rm -rq --cached . && git add -f results/asr/*.jsonl
+          git commit -qm "raw ASR output ${{ matrix.model }}"
+          git push -f origin "$BR"
       - if: ${{ !inputs.only || inputs.only == matrix.model }}
         uses: actions/upload-artifact@v4
         with:

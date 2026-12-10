@@ -34,13 +34,19 @@ class ASR(Protocol):
 class FasterWhisperASR:
     def __init__(self, model: str, language: str | None = "mn",
                  beam_size: int = 5, compute_type: str = "int8",
-                 cpu_threads: int = 0, vad: bool = False):
+                 cpu_threads: int = 0, vad: bool = False,
+                 temperature_fallback: bool = False, max_new_tokens: int | None = None):
         from faster_whisper import WhisperModel
 
         self.name = f"fw:{model}" + ("" if language else "+autolang")
         self.language = language
         self.beam_size = beam_size
         self.vad = vad
+        # Whisper's default retries at 5 temperatures when output looks like a
+        # repetition loop; on a language it handles poorly this multiplies
+        # decode time. Benchmarks use a single beam-search pass.
+        self.temperature = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] if temperature_fallback else 0.0
+        self.max_new_tokens = max_new_tokens
         self.model = WhisperModel(model, device="cpu", compute_type=compute_type,
                                   cpu_threads=cpu_threads)
 
@@ -48,7 +54,8 @@ class FasterWhisperASR:
         t0 = time.perf_counter()
         segs, info = self.model.transcribe(
             str(path), language=self.language, beam_size=self.beam_size,
-            vad_filter=self.vad, condition_on_previous_text=False)
+            vad_filter=self.vad, condition_on_previous_text=False,
+            temperature=self.temperature, max_new_tokens=self.max_new_tokens)
         segs = [(s.start, s.end, s.text.strip()) for s in segs]
         return Transcript(" ".join(s[2] for s in segs).strip(), info.language,
                           info.language_probability, time.perf_counter() - t0, segs)
