@@ -1,0 +1,16 @@
+name: Model cards (training data check)
+
+on: workflow_dispatch
+
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print training datasets declared by each fine-tune
+        run: |
+          for m in Tsedee/whisper-large-v3-turbo-mn-2 Blgn94/whisper-small-mn-v3 bayartsogt/whisper-small-mn-12 bayartsogt/whisper-medium-mn-10 bayartsogt/whisper-large-v2-mn-13; do
+            echo "=================== $m"
+            curl -s "https://huggingface.co/api/models/$m" | python3 -c "import json,sys; d=json.load(sys.stdin); print('tags:', [t for t in d.get('tags',[]) if t.startswith('dataset')]); print('cardData datasets:', (d.get('cardData') or {}).get('datasets')); print('created', d.get('createdAt'))"
+            curl -sL "https://huggingface.co/$m/raw/main/README.md" | head -c 3500
+            echo
+          done

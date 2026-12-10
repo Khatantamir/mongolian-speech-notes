@@ -49,13 +49,13 @@ def main(results="results"):
     summary = [{k: v for k, v in s.items() if not k.startswith("_")} for s in scored]
     (res / "asr_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
 
-    lines = ["| Model | WER (95% CI) | CER | Sub / Del / Ins | Lang-ID = mn | RTF (CPU) |",
+    lines = ["| Model | WER (95% CI) | CER | Sub / Del / Ins | Output in Cyrillic | RTF (CPU) |",
              "|---|---|---|---|---|---|"]
     for s in summary:
         lines.append(
             f"| `{s['model']}` | {s['wer']:.1%} ({s['wer_ci'][0]:.1%}–{s['wer_ci'][1]:.1%}) "
             f"| {s['cer']:.1%} | {s['sub']:.0%} / {s['del']:.0%} / {s['ins']:.0%} "
-            f"| {s['lang_mn']:.0%} | {s['rtf']:.2f} |")
+            f"| {s['cyrillic']:.0%} | {s['rtf']:.2f} |")
     (res / "asr_table.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
