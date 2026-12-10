@@ -7,6 +7,9 @@ on:
       limit:
         description: "Number of test utterances"
         default: "200"
+      split:
+        description: "FLEURS split (test / dev / train)"
+        default: "test"
       only:
         description: "Run just this model spec (empty = all)"
         default: ""
@@ -41,12 +44,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/fleurs_mn
-          key: fleurs-mn-test-v1
+          key: fleurs-mn-${{ inputs.split || 'test' }}-v1
       - if: ${{ !inputs.only || inputs.only == matrix.model }}
-        run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
+        run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}" --split "${{ inputs.split || 'test' }}"
       - id: name
         if: ${{ !inputs.only || inputs.only == matrix.model }}
-        run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
+        run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')${{ inputs.split && inputs.split != 'test' && format('@{0}', inputs.split) || '' }}" >> "$GITHUB_OUTPUT"
       - if: ${{ !inputs.only || inputs.only == matrix.model }}
         name: Publish raw results to a branch
         run: |

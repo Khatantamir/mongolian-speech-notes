@@ -33,13 +33,14 @@ def main(argv=None):
           flush=True)
     # FLEURS clips are < 30 s (~40 words); cap runaway repetition loops
     asr = load_asr(args.model, max_new_tokens=256)
-    out = Path(args.out_dir) / f"{slug(args.model)}.jsonl"
+    suffix = "" if args.split == "test" else f"@{args.split}"
+    out = Path(args.out_dir) / f"{slug(args.model)}{suffix}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         for i, u in enumerate(utts, 1):
             t = asr.transcribe(u.path)
             fh.write(json.dumps({
-                "model": args.model, "uid": u.uid, "ref": u.text, "hyp": t.text,
+                "model": args.model, "split": args.split, "uid": u.uid, "ref": u.text, "hyp": t.text,
                 "lang": t.language, "lang_prob": t.language_prob,
                 "decode_s": round(t.seconds, 3), "audio_s": round(u.seconds, 3),
             }, ensure_ascii=False) + "\n")

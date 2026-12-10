@@ -36,7 +36,7 @@ def score(rows: list[dict]) -> dict:
 
 def main(results="results"):
     res = Path(results)
-    files = sorted((res / "asr").glob("*.jsonl"))
+    files = sorted(f for f in (res / "asr").glob("*.jsonl") if "@" not in f.name)
     if not files:
         print("no results"); return 1
     scored = [score(load(f)) for f in files]
