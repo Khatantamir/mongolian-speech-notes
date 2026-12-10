@@ -165,7 +165,7 @@ requires `pip install -e ".[hf]"`.
 
 ```bash
 pip install -e ".[asr,dev]"
-pytest -q                                              # 22 unit tests, no network
+pytest -q                                              # 23 unit tests, no network
 python scripts/eval_asr.py --model fw:small --limit 200 # downloads FLEURS mn_mn
 python scripts/report_asr.py
 python scripts/eval_notes.py --provider openai --base-url http://localhost:11434/v1 --model gemma3:12b
