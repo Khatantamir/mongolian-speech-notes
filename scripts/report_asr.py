@@ -62,13 +62,30 @@ def main(results="results"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(7, 4.2))
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    short = {"bayartsogt/whisper-small-mn-12": "bayartsogt small-mn",
+             "bayartsogt/whisper-medium-mn-10": "bayartsogt medium-mn",
+             "bayartsogt/whisper-large-v2-mn-13": "bayartsogt large-v2-mn",
+             "Blgn94/whisper-small-mn-v3": "Blgn94 small-mn ⚠",
+             "Tsedee/whisper-large-v3-turbo-mn-2": "Tsedee turbo-mn ⚠"}
+    offsets = {"small+autolang": (-62, 8), "small": (6, -12), "bayartsogt medium-mn": (-50, -14),
+               "bayartsogt large-v2-mn": (-45, 9), "Blgn94 small-mn ⚠": (-20, 9),
+               "Tsedee turbo-mn ⚠": (8, -10), "bayartsogt small-mn": (8, 3)}
     for s in summary:
+        name = s["model"].split(":", 1)[1]
+        stock = s["model"].startswith("fw:")
+        label = short.get(name, name)
+        color = "#8d99ae" if stock else ("#e07a5f" if "⚠" in label else "#2a6f97")
         ax.errorbar(s["rtf"], s["wer"] * 100,
                     yerr=[[100 * (s["wer"] - s["wer_ci"][0])], [100 * (s["wer_ci"][1] - s["wer"])]],
-                    fmt="o", capsize=3, color="#2a6f97")
-        ax.annotate(s["model"].split(":", 1)[1], (s["rtf"], s["wer"] * 100),
-                    textcoords="offset points", xytext=(6, 4), fontsize=8)
+                    fmt="o", capsize=3, color=color)
+        ax.annotate(label, (s["rtf"], s["wer"] * 100), textcoords="offset points",
+                    xytext=offsets.get(label, (6, 4)), fontsize=8, color=color)
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Line2D([], [], marker="o", ls="", color=c, label=l) for c, l in
+                       [("#8d99ae", "OpenAI stock"), ("#2a6f97", "Mongolian fine-tune"),
+                        ("#e07a5f", "fine-tune, possible test contamination")]],
+              fontsize=8, loc="upper right")
     ax.set_xscale("log")
     ax.set_xlabel("Real-time factor on CPU (lower = faster, log scale)")
     ax.set_ylabel("WER % on FLEURS mn_mn (lower = better)")
