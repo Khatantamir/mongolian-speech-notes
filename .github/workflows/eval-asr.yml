@@ -1,0 +1,72 @@
+name: ASR benchmark (FLEURS mn_mn)
+
+# Heavy job: runs only on demand or when pushed to the `run-eval` branch.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of test utterances"
+        default: "200"
+  push:
+    branches: [run-eval]
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List Mongolian Whisper fine-tunes on the Hugging Face Hub
+        run: |
+          for q in whisper-mn whisper-mongolian mongolian-whisper whisper-small-mn whisper-medium-mn whisper-large-mn; do
+            echo "== $q"
+            curl -s "https://huggingface.co/api/models?search=$q&sort=downloads&direction=-1&limit=15" \
+              | python3 -c "import json,sys; [print(m['downloads'], m['id']) for m in json.load(sys.stdin)]"
+          done
+
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - fw:tiny
+          - fw:base
+          - fw:small
+          - fw:medium
+          - fw:large-v3
+          - fw:large-v3-turbo
+          - fw:small+autolang
+          - fw:large-v3+autolang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e ".[asr]"
+      - uses: actions/cache@v4
+        with:
+          path: data/fleurs_mn
+          key: fleurs-mn-test-v1
+      - run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
+      - id: name
+        run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-${{ steps.name.outputs.slug }}
+          path: results/asr/*.jsonl
+
+  report:
+    needs: transcribe
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install -e ".[report]"
+      - uses: actions/download-artifact@v4
+        with: {pattern: "asr-*", path: results/asr, merge-multiple: true}
+      - run: python scripts/report_asr.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-report
+          path: results/

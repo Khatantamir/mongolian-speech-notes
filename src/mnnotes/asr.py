@@ -1,0 +1,87 @@
+"""Speech recognition backends behind one small interface.
+
+* ``faster-whisper`` (CTranslate2, int8 on CPU) for the OpenAI Whisper family.
+* ``transformers`` for community Whisper checkpoints fine-tuned on Mongolian
+  that are only published in Hugging Face format.
+
+Model spec strings: ``fw:<name>`` or ``hf:<repo_id>``.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass
+class Transcript:
+    text: str
+    language: str | None = None
+    language_prob: float | None = None
+    seconds: float = 0.0          # wall-clock decoding time
+    segments: list[tuple[float, float, str]] = field(default_factory=list)
+
+
+class ASR(Protocol):
+    name: str
+
+    def transcribe(self, path: str | Path) -> Transcript: ...
+
+
+class FasterWhisperASR:
+    def __init__(self, model: str, language: str | None = "mn",
+                 beam_size: int = 5, compute_type: str = "int8",
+                 cpu_threads: int = 0, vad: bool = False):
+        from faster_whisper import WhisperModel
+
+        self.name = f"fw:{model}" + ("" if language else "+autolang")
+        self.language = language
+        self.beam_size = beam_size
+        self.vad = vad
+        self.model = WhisperModel(model, device="cpu", compute_type=compute_type,
+                                  cpu_threads=cpu_threads)
+
+    def transcribe(self, path):
+        t0 = time.perf_counter()
+        segs, info = self.model.transcribe(
+            str(path), language=self.language, beam_size=self.beam_size,
+            vad_filter=self.vad, condition_on_previous_text=False)
+        segs = [(s.start, s.end, s.text.strip()) for s in segs]
+        return Transcript(" ".join(s[2] for s in segs).strip(), info.language,
+                          info.language_probability, time.perf_counter() - t0, segs)
+
+
+class HFWhisperASR:
+    def __init__(self, repo_id: str, language: str = "mongolian",
+                 beam_size: int = 5):
+        import torch
+        from transformers import pipeline
+
+        torch.set_num_threads(max(1, torch.get_num_threads()))
+        self.name = f"hf:{repo_id}"
+        self.pipe = pipeline("automatic-speech-recognition", model=repo_id,
+                             device="cpu", chunk_length_s=30)
+        self.kw = {"language": language, "task": "transcribe",
+                   "num_beams": beam_size}
+
+    def transcribe(self, path):
+        import soundfile as sf
+
+        audio, sr = sf.read(str(path), dtype="float32")
+        if audio.ndim > 1:
+            audio = audio.mean(1)
+        t0 = time.perf_counter()
+        out = self.pipe({"raw": audio, "sampling_rate": sr}, generate_kwargs=self.kw)
+        return Transcript(out["text"].strip(), "mn", None, time.perf_counter() - t0)
+
+
+def load_asr(spec: str, **kw) -> ASR:
+    kind, _, name = spec.partition(":")
+    if kind == "fw":
+        if name.endswith("+autolang"):
+            return FasterWhisperASR(name.removesuffix("+autolang"), language=None, **kw)
+        return FasterWhisperASR(name, **kw)
+    if kind == "hf":
+        return HFWhisperASR(name, **kw)
+    raise ValueError(f"unknown model spec {spec!r} (use fw:<name> or hf:<repo>)")

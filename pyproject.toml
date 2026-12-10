@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mnnotes"
+version = "0.1.0"
+description = "Mongolian speech-to-meeting-notes: benchmarked Whisper ASR + schema-validated LLM extraction"
+requires-python = ">=3.10"
+dependencies = ["numpy", "requests", "pydantic>=2"]
+
+[project.optional-dependencies]
+asr = ["faster-whisper>=1.1", "soundfile"]
+hf = ["transformers>=4.44", "torch", "soundfile"]
+report = ["matplotlib"]
+dev = ["pytest", "matplotlib"]
+
+[project.scripts]
+mnnotes = "mnnotes.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
