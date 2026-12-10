@@ -1,0 +1,42 @@
+name: ASR benchmark - Mongolian fine-tunes
+
+# Heavy job: runs only on demand or when pushed to the `run-eval` branch.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of test utterances"
+        default: "200"
+  push:
+    branches: [run-eval-ft]
+
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - ct2:bayartsogt/whisper-small-mn-12
+          - ct2:Blgn94/whisper-small-mn-v3
+          - ct2:bayartsogt/whisper-medium-mn-10
+          - ct2:bayartsogt/whisper-large-v2-mn-13
+          - ct2:Tsedee/whisper-large-v3-turbo-mn-2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install -e ".[hf]"
+      - uses: actions/cache@v4
+        with:
+          path: data/fleurs_mn
+          key: fleurs-mn-test-v1
+      - run: python scripts/eval_asr.py --model "${{ matrix.model }}" --limit "${{ inputs.limit || 200 }}"
+      - id: name
+        run: echo "slug=$(echo '${{ matrix.model }}' | tr ':/+' '___')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-ft-${{ steps.name.outputs.slug }}
+          path: results/asr/*.jsonl
+

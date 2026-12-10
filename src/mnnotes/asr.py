@@ -4,7 +4,9 @@
 * ``transformers`` for community Whisper checkpoints fine-tuned on Mongolian
   that are only published in Hugging Face format.
 
-Model spec strings: ``fw:<name>`` or ``hf:<repo_id>``.
+Model spec strings: ``fw:<name>`` (stock Whisper via faster-whisper),
+``ct2:<repo_id>`` (HF fine-tune converted to CTranslate2 int8) or
+``hf:<repo_id>`` (plain transformers pipeline).
 """
 from __future__ import annotations
 
@@ -76,8 +78,32 @@ class HFWhisperASR:
         return Transcript(out["text"].strip(), "mn", None, time.perf_counter() - t0)
 
 
+def convert_to_ct2(repo_id: str, root: str | Path = "models") -> Path:
+    """Convert a Hugging Face Whisper fine-tune to CTranslate2 int8 so it runs
+    on the same faster-whisper backend as the base models (fair speed
+    comparison, ~4x faster than PyTorch fp32 on CPU)."""
+    from ctranslate2.converters import TransformersConverter
+    from transformers import AutoProcessor
+
+    out = Path(root) / repo_id.replace("/", "__")
+    if (out / "model.bin").exists():
+        return out
+    tmp = Path(root) / (repo_id.replace("/", "__") + "_proc")
+    proc = AutoProcessor.from_pretrained(repo_id)
+    proc.save_pretrained(tmp)  # guarantees tokenizer.json + preprocessor_config.json
+    TransformersConverter(repo_id).convert(str(out), quantization="int8", force=True)
+    for f in ("tokenizer.json", "preprocessor_config.json"):
+        if (tmp / f).exists():
+            (out / f).write_bytes((tmp / f).read_bytes())
+    return out
+
+
 def load_asr(spec: str, **kw) -> ASR:
     kind, _, name = spec.partition(":")
+    if kind == "ct2":
+        asr = FasterWhisperASR(str(convert_to_ct2(name)), **kw)
+        asr.name = spec
+        return asr
     if kind == "fw":
         if name.endswith("+autolang"):
             return FasterWhisperASR(name.removesuffix("+autolang"), language=None, **kw)
