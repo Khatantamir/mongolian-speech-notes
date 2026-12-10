@@ -7,6 +7,9 @@ on:
       limit:
         description: "Number of test utterances"
         default: "200"
+      only:
+        description: "Run just this model spec (empty = all)"
+        default: ""
   push:
     branches: [run-eval-ft]
 
@@ -23,6 +26,7 @@ jobs:
           - ct2:bayartsogt/whisper-medium-mn-10
           - ct2:bayartsogt/whisper-large-v2-mn-13
           - ct2:Tsedee/whisper-large-v3-turbo-mn-2
+    if: ${{ !inputs.only || inputs.only == matrix.model }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

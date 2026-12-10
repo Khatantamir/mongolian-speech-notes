@@ -32,8 +32,11 @@ jobs:
       - run: pip install -e .
       - name: Install llama.cpp (prebuilt CPU release)
         run: |
-          gh release download -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D /tmp/llama
-          cd /tmp/llama && unzip -q *.zip
+          gh release view -R ggml-org/llama.cpp --json tagName,assets --jq '.tagName, (.assets[].name | select(test("ubuntu")))'
+          ASSET=$(gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name | select(test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))' | head -1)
+          echo "asset: $ASSET"
+          gh release download -R ggml-org/llama.cpp --pattern "$ASSET" -D /tmp/llama
+          cd /tmp/llama && (unzip -q "$ASSET" 2>/dev/null || tar xzf "$ASSET")
           echo "LLAMA_SERVER=$(find /tmp/llama -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
       - name: Start server
         run: |

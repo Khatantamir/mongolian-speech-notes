@@ -95,6 +95,15 @@ def convert_to_ct2(repo_id: str, root: str | Path = "models") -> Path:
     for f in ("tokenizer.json", "preprocessor_config.json"):
         if (tmp / f).exists():
             (out / f).write_bytes((tmp / f).read_bytes())
+    # Some fine-tunes of large-v3 ship an 80-bin preprocessor config while the
+    # encoder expects 128 mel bins; trust the model config.
+    import json
+    from transformers import AutoConfig
+
+    pp = out / "preprocessor_config.json"
+    cfg = json.loads(pp.read_text()) if pp.exists() else {}
+    cfg["feature_size"] = AutoConfig.from_pretrained(repo_id).num_mel_bins
+    pp.write_text(json.dumps(cfg, indent=2))
     return out
 
 
