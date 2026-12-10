@@ -59,6 +59,24 @@ class LLM(Protocol):
 
 
 # ---------------------------------------------------------------- providers
+def _post(url: str, *, retries: int = 3, backoff: float = 2.0, **kw) -> dict:
+    """POST with exponential backoff on 429 / 5xx / connection errors."""
+    import time
+
+    for attempt in range(retries + 1):
+        try:
+            r = requests.post(url, **kw)
+            r.raise_for_status()
+            return r.json()
+        except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as e:
+            resp = getattr(e, "response", None)
+            retryable = resp is None or resp.status_code == 429 or resp.status_code >= 500
+            if attempt == retries or not retryable:
+                raise
+            time.sleep(backoff * 2 ** attempt)
+    raise AssertionError("unreachable")
+
+
 class GeminiLLM:
     def __init__(self, model: str = "gemini-2.5-flash", api_key: str | None = None,
                  temperature: float = 0.0, timeout: int = 120):
@@ -76,10 +94,9 @@ class GeminiLLM:
             "generationConfig": {"temperature": self.temperature,
                                  "responseMimeType": "application/json"},
         }
-        r = requests.post(url, json=body, timeout=self.timeout,
-                          headers={"x-goog-api-key": self.key})
-        r.raise_for_status()
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        data = _post(url, json=body, timeout=self.timeout,
+                     headers={"x-goog-api-key": self.key})
+        return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
 class OpenAICompatLLM:
@@ -92,15 +109,14 @@ class OpenAICompatLLM:
         self.timeout = timeout
 
     def complete_json(self, system, user):
-        r = requests.post(
+        data = _post(
             f"{self.base_url}/chat/completions", timeout=self.timeout,
             headers={"Authorization": f"Bearer {self.key}"},
             json={"model": self.model, "temperature": 0,
                   "response_format": {"type": "json_object"},
                   "messages": [{"role": "system", "content": system},
                                {"role": "user", "content": user}]})
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
+        return data["choices"][0]["message"]["content"]
 
 
 # ---------------------------------------------------------------- helpers

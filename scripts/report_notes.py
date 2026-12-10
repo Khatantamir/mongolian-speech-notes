@@ -10,6 +10,8 @@ def main(results="results"):
     res = Path(results)
     rows = [r for f in sorted((res / "notes").glob("*.json"))
             for r in json.loads(f.read_text(encoding="utf-8"))]
+    for r in rows:  # older runs stored only the count
+        r.setdefault("grounded_rate", r["grounded"] / r["n_pred"] if r["n_pred"] else 0.0)
     if not rows:
         print("no results"); return 1
     lines = ["| LLM | Speaker labels | Simulated ASR WER | Precision | Recall | F1 | Deadline correct | Evidence grounded | Failed calls |",
@@ -18,7 +20,7 @@ def main(results="results"):
         lines.append(
             f"| {r['model']} | {'yes' if r['speakers'] else 'no'} | {r['realised_wer']:.0%} "
             f"| {r['precision']:.0%} | {r['recall']:.0%} | **{r['f1']:.2f}** "
-            f"| {r['due_acc']:.0%} | {r['grounded']:.0%} | {r['failures']} |")
+            f"| {r['due_acc']:.0%} | {r['grounded_rate']:.0%} | {r['failures']} |")
     (res / "notes_table.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 

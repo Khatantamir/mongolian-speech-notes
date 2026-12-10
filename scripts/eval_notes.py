@@ -108,13 +108,12 @@ def main(argv=None):
                     agg[key] += s[key]
             p = agg["tp"] / agg["n_pred"] if agg["n_pred"] else 0.0
             r = agg["tp"] / agg["n_gold"]
-            row = {"model": args.label or args.model, "speakers": speakers,
+            row = {**agg, "model": args.label or args.model, "speakers": speakers,
                    "target_wer": wer, "realised_wer": corpus_rate(realised),
                    "precision": p, "recall": r,
                    "f1": 2 * p * r / (p + r) if p + r else 0.0,
                    "due_acc": agg["due_ok"] / agg["tp"] if agg["tp"] else 0.0,
-                   "grounded": agg["grounded"] / agg["n_pred"] if agg["n_pred"] else 0.0,
-                   **agg}
+                   "grounded_rate": agg["grounded"] / agg["n_pred"] if agg["n_pred"] else 0.0}
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
     out = Path(args.out_dir) / f"{(args.label or args.model).replace('/', '_')}.json"

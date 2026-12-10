@@ -109,3 +109,31 @@ def test_scorer_perfect_and_wrong_owner():
 def test_parse_notes_defaults():
     n = parse_notes('{"action_items": []}')
     assert n.summary == [] and n.decisions == []
+
+
+def test_http_retry_on_5xx_then_success(monkeypatch):
+    import requests
+
+    from mnnotes import notes as N
+
+    calls = []
+
+    class Resp:
+        def __init__(self, code):
+            self.status_code = code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.HTTPError(response=self)
+
+        def json(self):
+            return {"choices": [{"message": {"content": GOOD}}]}
+
+    seq = [Resp(500), Resp(429), Resp(200)]
+    monkeypatch.setattr(N.requests, "post", lambda *a, **k: calls.append(1) or seq.pop(0))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    llm = N.OpenAICompatLLM("m", base_url="http://x/v1", api_key="k")
+    assert llm.complete_json("s", "u") == GOOD and len(calls) == 3
+    seq[:] = [Resp(400)]
+    with pytest.raises(requests.HTTPError):
+        llm.complete_json("s", "u")  # client errors are not retried
