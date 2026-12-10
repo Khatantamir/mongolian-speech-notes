@@ -1,0 +1,13 @@
+name: Remove scratch branches
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for b in $(git ls-remote --heads origin | awk '{print $2}' | sed 's|refs/heads/||' | grep -E '^(results/|run-eval)'); do
+            git push origin --delete "$b"
+          done
